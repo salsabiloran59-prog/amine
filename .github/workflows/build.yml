@@ -21,15 +21,22 @@ jobs:
           android {
               namespace 'com.amine.assistant'
               compileSdk 34
-              defaultConfig { applicationId 'com.amine.assistant'; minSdk 24; targetSdk 34; versionCode 1; versionName '1.0' }
+              defaultConfig { applicationId 'com.amine.assistant'; minSdk 26; targetSdk 34; versionCode 4; versionName '4.0' }
               compileOptions { encoding 'UTF-8' }
           }
           EOF
           cat > app/src/main/AndroidManifest.xml <<'EOF'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+              <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
+              <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
+              <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
               <queries>
                   <intent><action android:name="android.speech.RecognitionService"/></intent>
+                  <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
                   <intent>
                       <action android:name="android.intent.action.MAIN"/>
                       <category android:name="android.intent.category.LAUNCHER"/>
@@ -42,6 +49,7 @@ jobs:
                           <category android:name="android.intent.category.LAUNCHER"/>
                       </intent-filter>
                   </activity>
+                  <service android:name=".AmineService" android:exported="false" android:foregroundServiceType="microphone"/>
               </application>
           </manifest>
           EOF
@@ -52,120 +60,142 @@ jobs:
           import android.app.Activity;
           import android.content.Intent;
           import android.content.pm.PackageManager;
-          import android.content.pm.ResolveInfo;
+          import android.net.Uri;
           import android.os.Bundle;
-          import android.os.Handler;
-          import android.speech.RecognitionListener;
-          import android.speech.RecognizerIntent;
-          import android.speech.SpeechRecognizer;
-          import android.view.Gravity;
+          import android.provider.Settings;
+          import android.view.View;
+          import android.widget.Button;
+          import android.widget.CheckBox;
+          import android.widget.EditText;
+          import android.widget.GridLayout;
+          import android.widget.LinearLayout;
+          import android.widget.ScrollView;
           import android.widget.TextView;
-          import java.util.ArrayList;
+          import android.widget.Toast;
 
-          public class MainActivity extends Activity implements RecognitionListener {
-              private static final String[][] APPS = {
-                  {"com.tradingview.tradingviewapp", "شارت", "الشارت"},
-                  {"com.instagram.android", "انستغرام", "انستقرام", "انستا"},
-                  {"com.snapchat.android", "سناب", "سناب شات"},
-                  {"com.zhiliaoapp.musically", "تيك توك", "تيكتوك"},
-                  {"com.google.android.youtube", "يوتيوب"},
-                  {"com.whatsapp", "واتساب", "واتس اب"},
-                  {"com.facebook.katana", "فيسبوك"}
-              };
-              private final Handler handler = new Handler();
-              private final Runnable listen = this::listen;
-              private SpeechRecognizer recognizer;
-              private TextView view;
-              private boolean active;
+          public class MainActivity extends Activity {
+              private LinearLayout page;
 
               @Override protected void onCreate(Bundle state) {
                   super.onCreate(state);
-                  view = new TextView(this);
-                  view.setTextSize(24);
-                  view.setGravity(Gravity.CENTER);
-                  view.setPadding(48, 48, 48, 48);
-                  setContentView(view);
+                  page = new LinearLayout(this);
+                  page.setOrientation(LinearLayout.VERTICAL);
+                  page.setPadding(32, 80, 32, 80);
+                  page.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+                  ScrollView scroll = new ScrollView(this);
+                  scroll.addView(page);
+                  setContentView(scroll);
+
+                  title("الاستماع");
+                  button(page, "🎙 تشغيل أمين", this::start);
+                  button(page, "⏹ إيقاف", () -> stopService(new Intent(this, AmineService.class)));
+
+                  title("التطبيقات");
+                  GridLayout grid = new GridLayout(this);
+                  grid.setColumnCount(2);
+                  page.addView(grid);
+                  for (String name : new String[]{"شارت", "انستغرام", "سناب", "تيك توك", "يوتيوب", "واتساب", "فيسبوك"})
+                      button(grid, name, () -> open(name));
+
+              title("حاسبة المخاطرة");
+              EditText capital = input("رأس المال بالدولار"), risk = input("نسبة المخاطرة %"),
+                  entry = input("سعر الدخول"), stopLoss = input("وقف الخسارة");
+              TextView result = new TextView(this);
+              result.setTextSize(18);
+              button(page, "احسب", () -> {
+                  try {
+                      double money = num(capital) * num(risk) / 100, price = num(entry), gap = Math.abs(price - num(stopLoss));
+                      if (gap == 0 || money <= 0 || price <= 0) throw new NumberFormatException();
+                      double size = money / gap;
+                      result.setText(String.format(java.util.Locale.US,
+                          "أقصى خسارة: %.2f$\nالكمية: %.6f\nقيمة الصفقة: %.2f$", money, size, size * price)
+                          + (size * price > num(capital) ? "\nتنبيه: الصفقة أكبر من رأس مالك (رافعة)" : ""));
+                  } catch (NumberFormatException e) { result.setText("أدخل أرقاما صحيحة"); }
+              });
+              page.addView(result);
+
+              title("دفتر الصفقات");
+              android.content.SharedPreferences prefs = getSharedPreferences("journal", MODE_PRIVATE);
+              EditText note = new EditText(this);
+              note.setHint("سبب الدخول والنتيجة");
+              page.addView(note);
+              TextView log = new TextView(this);
+              log.setText(prefs.getString("log", ""));
+              button(page, "حفظ", () -> {
+                  if (note.getText().toString().trim().isEmpty()) return;
+                  String date = new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.US).format(new java.util.Date());
+                  String all = date + " - " + note.getText() + "\n\n" + log.getText();
+                  prefs.edit().putString("log", all).apply();
+                  log.setText(all);
+                  note.setText("");
+              });
+              page.addView(log);
+
+                  title("استراتيجيتي");
+                  CheckBox[] boxes = new CheckBox[AmineService.STEPS.length];
+                  for (int i = 0; i < boxes.length; i++) {
+                      boxes[i] = new CheckBox(this);
+                      boxes[i].setText((i + 1) + ". " + AmineService.STEPS[i]);
+                      boxes[i].setTextSize(16);
+                      page.addView(boxes[i]);
+                  }
+                  button(page, "مسح العلامات", () -> { for (CheckBox b : boxes) b.setChecked(false); });
               }
 
-              @Override protected void onResume() {
-                  super.onResume();
-                  active = true;
+              private EditText input(String hint) {
+                  EditText e = new EditText(this);
+                  e.setHint(hint);
+                  e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+                  page.addView(e);
+                  return e;
+              }
+
+              private static double num(EditText e) {
+                  return Double.parseDouble(e.getText().toString().replace(',', '.'));
+              }
+
+              private void title(String text) {
+                  TextView t = new TextView(this);
+                  t.setText(text);
+                  t.setTextSize(22);
+                  t.setPadding(0, 40, 0, 16);
+                  page.addView(t);
+              }
+
+              private void button(android.view.ViewGroup parent, String text, Runnable action) {
+                  Button b = new Button(this);
+                  b.setText(text);
+                  b.setTextSize(18);
+                  b.setOnClickListener(v -> action.run());
+                  parent.addView(b);
+                  if (parent instanceof GridLayout)
+                      b.getLayoutParams().width = (getResources().getDisplayMetrics().widthPixels - 64) / 2;
+              }
+
+              private void open(String name) {
+                  Intent app = AmineService.find(getPackageManager(), AmineService.clean(name));
+                  if (app != null) startActivity(app);
+                  else Toast.makeText(this, "التطبيق غير مثبت", Toast.LENGTH_SHORT).show();
+              }
+
+              private void start() {
                   if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                      view.setText("اسمح بالميكروفون ليعمل أمين");
-                      requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
-                  } else if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-                      view.setText("التعرف على الصوت غير متاح. ثبت تطبيق Google");
+                      requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, "android.permission.POST_NOTIFICATIONS"}, 1);
+                  } else if (!Settings.canDrawOverlays(this)) {
+                      startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
                   } else {
-                      recognizer = SpeechRecognizer.createSpeechRecognizer(this);
-                      recognizer.setRecognitionListener(this);
-                      view.setText("قل: أمين افتح انستغرام");
-                      listen();
+                      startForegroundService(new Intent(this, AmineService.class));
+                      Toast.makeText(this, "أمين يستمع الآن", Toast.LENGTH_SHORT).show();
                   }
               }
-
-              @Override protected void onPause() {
-                  super.onPause();
-                  active = false;
-                  handler.removeCallbacks(listen);
-                  if (recognizer != null) { recognizer.destroy(); recognizer = null; }
-              }
-
-              private void listen() {
-                  if (!active || recognizer == null) return;
-                  Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-                  i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                  i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar");
-                  recognizer.startListening(i);
-              }
-
-              private void again() {
-                  handler.removeCallbacks(listen);
-                  handler.postDelayed(listen, 1000);
-              }
-
-              private static String clean(String s) {
-                  return s.toLowerCase().replaceAll("[أإآ]", "ا").replaceAll("[\\u064B-\\u0652،,.؟!]", "").trim();
-              }
-
-              private Intent find(String name) {
-                  PackageManager pm = getPackageManager();
-                  for (String[] app : APPS)
-                      for (int n = 1; n < app.length; n++)
-                          if (clean(app[n]).equals(name)) return pm.getLaunchIntentForPackage(app[0]);
-                  Intent all = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-                  for (ResolveInfo r : pm.queryIntentActivities(all, 0))
-                      if (clean(r.loadLabel(pm).toString()).equals(name))
-                          return pm.getLaunchIntentForPackage(r.activityInfo.packageName);
-                  return null;
-              }
-
-              @Override public void onResults(Bundle results) {
-                  ArrayList<String> heard = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                  if (heard != null && !heard.isEmpty()) {
-                      view.setText("سمعت: " + heard.get(0));
-                      String text = clean(heard.get(0));
-                      if (text.startsWith("يا ")) text = text.substring(3);
-                      if (text.startsWith("امين افتح ")) {
-                          Intent app = find(text.substring(10).trim());
-                          if (app != null) { startActivity(app); return; }
-                          view.setText("لم أجد هذا التطبيق: " + heard.get(0));
-                      }
-                  }
-                  again();
-              }
-
-              @Override public void onError(int error) { again(); }
-              @Override public void onReadyForSpeech(Bundle b) {}
-              @Override public void onBeginningOfSpeech() {}
-              @Override public void onRmsChanged(float v) {}
-              @Override public void onBufferReceived(byte[] b) {}
-              @Override public void onEndOfSpeech() {}
-              @Override public void onPartialResults(Bundle b) {}
-              @Override public void onEvent(int t, Bundle b) {}
           }
           EOF
-      - run: gradle assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: amine-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          cat > app/src/main/java/com/amine/assistant/AmineService.java <<'EOF'
+          package com.amine.assistant;
+
+          import android.app.Notification;
+          import android.app.NotificationChannel;
+          import android.app.NotificationManager;
+          import android.app.PendingIntent;
+          import android.app.Service;
+     
