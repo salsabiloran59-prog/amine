@@ -21,7 +21,7 @@ jobs:
           android {
               namespace 'com.amine.assistant'
               compileSdk 34
-              defaultConfig { applicationId 'com.amine.assistant'; minSdk 26; targetSdk 34; versionCode 4; versionName '4.0' }
+              defaultConfig { applicationId 'com.kiwi.app'; minSdk 26; targetSdk 34; versionCode 9; versionName '6.1' }
               compileOptions { encoding 'UTF-8' }
           }
           EOF
@@ -34,6 +34,9 @@ jobs:
               <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
               <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
+              <uses-permission android:name="android.permission.READ_CONTACTS"/>
+              <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>
+              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>
               <queries>
                   <intent><action android:name="android.speech.RecognitionService"/></intent>
                   <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
@@ -42,8 +45,8 @@ jobs:
                       <category android:name="android.intent.category.LAUNCHER"/>
                   </intent>
               </queries>
-              <application android:label="أمين" android:theme="@android:style/Theme.Material.NoActionBar">
-                  <activity android:name=".MainActivity" android:exported="true">
+              <application android:label="Kiwi" android:theme="@android:style/Theme.Material.NoActionBar">
+                  <activity android:name=".MainActivity" android:launchMode="singleTop" android:exported="true">
                       <intent-filter>
                           <action android:name="android.intent.action.MAIN"/>
                           <category android:name="android.intent.category.LAUNCHER"/>
@@ -53,149 +56,433 @@ jobs:
               </application>
           </manifest>
           EOF
+          mkdir -p app/src/main/assets
+          cat > app/src/main/assets/index.html <<'EOF'
+          <!doctype html><html dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+          body{margin:0;background:#0e131b;color:#f2f5f8;font:17px sans-serif;padding:20px 20px 100px}button,input,textarea{font:inherit;border:0;border-radius:16px;padding:12px;background:#1c2430;color:#f2f5f8;box-sizing:border-box;transition:transform .25s cubic-bezier(.3,1.6,.5,1)}button:active{transform:scale(.93)}input,textarea{width:100%;margin:5px 0}
+          section,#menu{display:none;animation:up .5s}section.on,#menu.on{display:block}@keyframes up{from{opacity:0;transform:translateY(20px)}}
+          #orb{display:block;margin:20vh auto 30px;width:200px;height:200px;border-radius:50%;background:#5fe0a8;color:#08261a;font-size:30px;animation:p 2.4s infinite}@keyframes p{0%,100%{box-shadow:0 0 0 10px #163a2e}50%{box-shadow:0 0 0 24px #12291f}}
+          nav{position:fixed;bottom:12px;left:12px;right:12px;display:flex;gap:6px;background:#1c2430;padding:6px;border-radius:22px}nav button{flex:1;font-size:24px}nav .on{background:#5fe0a8}
+          .r{display:flex;gap:8px;width:100%;margin-top:8px;justify-content:space-between;align-items:center}#pick{position:fixed;inset:0;background:#0e131b;padding:30px 20px;overflow:auto;display:none}
+          body{background:radial-gradient(120% 70% at 80% 0,#0f4a39 0,#072019 45%,#030b09 100%) fixed;min-height:100vh}
+          button,input,textarea{background:#ffffff12;box-shadow:inset 0 0 0 1px #ffffff1c}
+          h2{font-size:19px}
+          #orb{margin:5vh auto 22px;width:190px;height:190px;background:radial-gradient(circle at 36% 30%,#eafff6 0,#7fe3bb 14%,#1f8a67 45%,#0a3a2c 72%,#135c46 100%);animation:float 4s ease-in-out infinite;box-shadow:0 0 60px #2fd39a66,inset 0 0 30px #c9ffe855}
+          @keyframes float{50%{transform:translateY(-10px) scale(1.03);box-shadow:0 0 90px #2fd39a99,inset 0 0 30px #c9ffe877}}
+          .cards{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}.cards button{height:88px;border-radius:22px;text-align:start;padding:16px}
+          nav{background:#0b2a21ee;box-shadow:inset 0 0 0 1px #ffffff1c}nav .on{background:#1f8a67}nav button{box-shadow:none}
+          #pick{background:#051510}
+          @media (prefers-reduced-motion:reduce){#orb,section,#menu{animation:none}}</style>
+          <button onclick="menu.classList.toggle('on')">☰</button><div id="menu"><p data-t="lang"></p><button onclick="lang('ar')">العربية</button> <button onclick="lang('fr')">Français</button> <button onclick="lang('en')">English</button><p style="border:1px dashed #667;padding:14px;border-radius:14px">+</p></div>
+          <section class="on"><center><h2>Kiwi</h2><button id="orb" aria-label="أستمع" onclick="K.ask()"></button><p data-t="listen"></p><p id="heard"></p></center>
+          <div class="cards"><button onclick="K.start()">🎙<br>∞</button><button data-t="stop" onclick="K.stop()"></button><button onclick="document.querySelectorAll('nav button')[1].click()">✅<br><span data-t="tasks"></span></button><button data-t="photo" onclick="K.photo()"></button></div></section>
+          <section><h2 data-t="tasks"></h2><input id="task"><button onclick="add('tasks',task)">+</button><div id="tasks"></div><h2 data-t="notes"></h2><textarea id="note"></textarea><button onclick="add('notes',note)">+</button><div id="notes"></div></section>
+          <section><button class="r" data-t="photo" onclick="K.photo()"></button><h2 data-t="words"></h2><textarea id="words" rows="4" placeholder="كلمتي = روح للريلز"></textarea><button data-t="save" onclick="K.put('words',words.value)"></button><h2 data-t="guide"></h2><p>كيوي حل اليوتيوب<br>كيوي حوسلي على ...<br>كيوي عيط ل ...<br>كيوي جبدلي نيميرو تاع ...<br>كيوي روح للريلز<br>كيوي شعل الضو<br>كيوي زيد مهمة ...<br>كيوي سجل ملاحظة ...<br>كيوي وريني اخر صورة</p></section>
+          <nav><button class="on">🏠</button><button>✅</button><button>🧰</button></nav><div id="pick"></div>
+          <script>
+          const T={ar:{lang:'اللغة',listen:'أستمع',stop:'إيقاف',tasks:'مهامي',notes:'ملاحظاتي',photo:'🖼 آخر صورة',words:'كلماتي',save:'حفظ',guide:'دليل الأوامر'},fr:{lang:'Langue',listen:'Écouter',stop:'Arrêter',tasks:'Mes tâches',notes:'Notes',photo:'🖼 Dernière photo',words:'Mes mots',save:'Enregistrer',guide:'Guide'},en:{lang:'Language',listen:'Listen',stop:'Stop',tasks:'My tasks',notes:'Notes',photo:'🖼 Last photo',words:'My words',save:'Save',guide:'Guide'}};
+          function el(tag,text,f){const e=document.createElement(tag);e.textContent=text;e.onclick=f||null;return e}
+          const items=k=>K.get(k).split('\n').filter(x=>x);
+          function add(k,i){const v=i.value.replace(/\n/g,' ').trim();if(v){K.put(k,[v,...items(k)].join('\n'));i.value='';draw()}}
+          function draw(){for(const k of['tasks','notes']){const box=document.getElementById(k);box.textContent='';items(k).forEach((x,n)=>{const r=el('div','');r.className='r';r.append(el('span',x),el('button','✓',()=>{const a=items(k);a.splice(n,1);K.put(k,a.join('\n'));draw()}));box.append(r)})}heard.textContent=K.get('heard')?'سمعت: '+K.get('heard'):''}
+          function lang(l){K.put('lang',l);document.dir=l=='ar'?'rtl':'ltr';document.querySelectorAll('[data-t]').forEach(x=>x.textContent=T[l][x.dataset.t])}
+          function row(a,b,f){const e=el('button','',f);e.className='r';e.append(el('span',a),el('small',b||''));pick.append(e)}
+          function poll(){draw();const s=K.pending();if(!s)return;const p=JSON.parse(s);pick.textContent='';pick.style.display='block';pick.append(el('p','سمعت: '+p.heard),el('h2',p.type=='yt'?'على واش تحوس؟':'شكون تقصد؟'));
+          const close=()=>pick.style.display='none';p.list.forEach((o,n)=>row((n+1)+'. '+o.name+(o.number?' · '+o.number:''),o.sure,()=>{close();K.choose(p.type,o.value)}));
+          if(!p.list.length)pick.append(el('p','ما لقيتش'));const i=el('input','');i.placeholder='اكتب بيدك';pick.append(i);row('✓','',()=>{if(i.value){close();p.type=='yt'?K.choose('yt',i.value):K.find(p.type,i.value)}});row('🎙 عاود قول','',()=>{close();K.ask()});row('✕','',close)}
+          const S=document.querySelectorAll('section'),N=document.querySelectorAll('nav button');N.forEach((b,i)=>b.onclick=()=>{S.forEach((s,j)=>{s.classList.toggle('on',i==j);N[j].classList.toggle('on',i==j)});draw()});
+          words.value=K.get('words');lang(K.get('lang')||'ar');poll()
+          </script></html>
+          EOF
           cat > app/src/main/java/com/amine/assistant/MainActivity.java <<'EOF'
           package com.amine.assistant;
-
-          import android.Manifest;
           import android.app.Activity;
-          import android.content.Intent;
-          import android.content.pm.PackageManager;
+          import android.content.*;
           import android.net.Uri;
           import android.os.Bundle;
           import android.provider.Settings;
-          import android.view.View;
-          import android.widget.Button;
-          import android.widget.CheckBox;
-          import android.widget.EditText;
-          import android.widget.GridLayout;
-          import android.widget.LinearLayout;
-          import android.widget.ScrollView;
-          import android.widget.TextView;
-          import android.widget.Toast;
-
+          import android.speech.RecognizerIntent;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.WebView;
+          import java.util.ArrayList;
           public class MainActivity extends Activity {
-              private LinearLayout page;
-
-              @Override protected void onCreate(Bundle state) {
-                  super.onCreate(state);
-                  page = new LinearLayout(this);
-                  page.setOrientation(LinearLayout.VERTICAL);
-                  page.setPadding(32, 80, 32, 80);
-                  page.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-                  ScrollView scroll = new ScrollView(this);
-                  scroll.addView(page);
-                  setContentView(scroll);
-
-                  title("الاستماع");
-                  button(page, "🎙 تشغيل أمين", this::start);
-                  button(page, "⏹ إيقاف", () -> stopService(new Intent(this, AmineService.class)));
-
-                  title("التطبيقات");
-                  GridLayout grid = new GridLayout(this);
-                  grid.setColumnCount(2);
-                  page.addView(grid);
-                  for (String name : new String[]{"شارت", "انستغرام", "سناب", "تيك توك", "يوتيوب", "واتساب", "فيسبوك"})
-                      button(grid, name, () -> open(name));
-
-              title("حاسبة المخاطرة");
-              EditText capital = input("رأس المال بالدولار"), risk = input("نسبة المخاطرة %"),
-                  entry = input("سعر الدخول"), stopLoss = input("وقف الخسارة");
-              TextView result = new TextView(this);
-              result.setTextSize(18);
-              button(page, "احسب", () -> {
-                  try {
-                      double money = num(capital) * num(risk) / 100, price = num(entry), gap = Math.abs(price - num(stopLoss));
-                      if (gap == 0 || money <= 0 || price <= 0) throw new NumberFormatException();
-                      double size = money / gap;
-                      result.setText(String.format(java.util.Locale.US,
-                          "أقصى خسارة: %.2f$\nالكمية: %.6f\nقيمة الصفقة: %.2f$", money, size, size * price)
-                          + (size * price > num(capital) ? "\nتنبيه: الصفقة أكبر من رأس مالك (رافعة)" : ""));
-                  } catch (NumberFormatException e) { result.setText("أدخل أرقاما صحيحة"); }
-              });
-              page.addView(result);
-
-              title("دفتر الصفقات");
-              android.content.SharedPreferences prefs = getSharedPreferences("journal", MODE_PRIVATE);
-              EditText note = new EditText(this);
-              note.setHint("سبب الدخول والنتيجة");
-              page.addView(note);
-              TextView log = new TextView(this);
-              log.setText(prefs.getString("log", ""));
-              button(page, "حفظ", () -> {
-                  if (note.getText().toString().trim().isEmpty()) return;
-                  String date = new java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.US).format(new java.util.Date());
-                  String all = date + " - " + note.getText() + "\n\n" + log.getText();
-                  prefs.edit().putString("log", all).apply();
-                  log.setText(all);
-                  note.setText("");
-              });
-              page.addView(log);
-
-                  title("استراتيجيتي");
-                  CheckBox[] boxes = new CheckBox[AmineService.STEPS.length];
-                  for (int i = 0; i < boxes.length; i++) {
-                      boxes[i] = new CheckBox(this);
-                      boxes[i].setText((i + 1) + ". " + AmineService.STEPS[i]);
-                      boxes[i].setTextSize(16);
-                      page.addView(boxes[i]);
-                  }
-                  button(page, "مسح العلامات", () -> { for (CheckBox b : boxes) b.setChecked(false); });
+              private WebView web;
+              @Override protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  web = new WebView(this);
+                  web.getSettings().setJavaScriptEnabled(true);
+                  web.addJavascriptInterface(this, "K");
+                  web.loadUrl("file:///android_asset/index.html");
+                  setContentView(web);
               }
-
-              private EditText input(String hint) {
-                  EditText e = new EditText(this);
-                  e.setHint(hint);
-                  e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
-                  page.addView(e);
-                  return e;
+              @Override protected void onResume() { super.onResume(); web.evaluateJavascript("window.poll&&poll()", null); }
+              private SharedPreferences prefs() { return getSharedPreferences("k", 0); }
+              @JavascriptInterface public String get(String k) { return prefs().getString(k, ""); }
+              @JavascriptInterface public void put(String k, String v) { prefs().edit().putString(k, v).apply(); }
+              @JavascriptInterface public String pending() { String s = get("pick"); put("pick", ""); return s; }
+              @JavascriptInterface public void stop() { stopService(new Intent(this, AmineService.class)); }
+              private void send(String key, String type, String value) {
+                  startForegroundService(new Intent(this, AmineService.class).putExtra("key", key).putExtra("type", type).putExtra("value", value));
               }
-
-              private static double num(EditText e) {
-                  return Double.parseDouble(e.getText().toString().replace(',', '.'));
+              private boolean ready() {
+                  if (checkSelfPermission("android.permission.RECORD_AUDIO") == 0 && Settings.canDrawOverlays(this)) return true;
+                  start();
+                  return false;
               }
-
-              private void title(String text) {
-                  TextView t = new TextView(this);
-                  t.setText(text);
-                  t.setTextSize(22);
-                  t.setPadding(0, 40, 0, 16);
-                  page.addView(t);
+              @JavascriptInterface public void choose(String type, String value) { runOnUiThread(() -> { if (ready()) send("choose", type, value); }); }
+              @JavascriptInterface public void find(String type, String value) { runOnUiThread(() -> { if (ready()) send("find", type, value); }); }
+              @JavascriptInterface public void photo() { runOnUiThread(() -> { if (ready()) send("find", "photo", ""); }); }
+              @JavascriptInterface public void start() {
+                  runOnUiThread(() -> {
+                      if (checkSelfPermission("android.permission.RECORD_AUDIO") != 0)
+                          requestPermissions(new String[]{"android.permission.RECORD_AUDIO", "android.permission.READ_CONTACTS", "android.permission.POST_NOTIFICATIONS", "android.permission.READ_MEDIA_IMAGES", "android.permission.READ_EXTERNAL_STORAGE"}, 1);
+                      else if (!Settings.canDrawOverlays(this))
+                          startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+                      else startForegroundService(new Intent(this, AmineService.class));
+                  });
               }
-
-              private void button(android.view.ViewGroup parent, String text, Runnable action) {
-                  Button b = new Button(this);
-                  b.setText(text);
-                  b.setTextSize(18);
-                  b.setOnClickListener(v -> action.run());
-                  parent.addView(b);
-                  if (parent instanceof GridLayout)
-                      b.getLayoutParams().width = (getResources().getDisplayMetrics().widthPixels - 64) / 2;
+              @JavascriptInterface public void ask() {
+                  runOnUiThread(() -> {
+                      if (!ready()) return;
+                      stop();
+                      String l = get("lang");
+                      try {
+                          startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                              .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, "free_form")
+                              .putExtra(RecognizerIntent.EXTRA_LANGUAGE, l.equals("fr") ? "fr-FR" : l.equals("en") ? "en-US" : "ar-DZ")
+                              .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5), 2);
+                      } catch (ActivityNotFoundException e) { start(); }
+                  });
               }
-
-              private void open(String name) {
-                  Intent app = AmineService.find(getPackageManager(), AmineService.clean(name));
-                  if (app != null) startActivity(app);
-                  else Toast.makeText(this, "التطبيق غير مثبت", Toast.LENGTH_SHORT).show();
-              }
-
-              private void start() {
-                  if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                      requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO, "android.permission.POST_NOTIFICATIONS"}, 1);
-                  } else if (!Settings.canDrawOverlays(this)) {
-                      startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
-                  } else {
-                      startForegroundService(new Intent(this, AmineService.class));
-                      Toast.makeText(this, "أمين يستمع الآن", Toast.LENGTH_SHORT).show();
-                  }
+              @Override protected void onActivityResult(int request, int result, Intent data) {
+                  super.onActivityResult(request, result, data);
+                  if (request != 2) return;
+                  Intent service = new Intent(this, AmineService.class);
+                  ArrayList<String> heard = data == null ? null : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+                  if (heard != null && !heard.isEmpty()) { put("heard", heard.get(0)); service.putStringArrayListExtra("heard", heard); }
+                  startForegroundService(service);
               }
           }
           EOF
           cat > app/src/main/java/com/amine/assistant/AmineService.java <<'EOF'
           package com.amine.assistant;
+          import android.app.*;
+          import android.content.*;
+          import android.content.pm.*;
+          import android.database.Cursor;
+          import android.media.AudioManager;
+          import android.net.Uri;
+          import android.os.*;
+          import android.provider.*;
+          import android.speech.*;
+          import android.widget.Toast;
+          import java.util.*;
 
-          import android.app.Notification;
-          import android.app.NotificationChannel;
-          import android.app.NotificationManager;
-          import android.app.PendingIntent;
-          import android.app.Service;
-     
+          public class AmineService extends Service implements RecognitionListener {
+              private static final String[][] APPS = {
+                  {"com.instagram.android", "انستغرام", "انستقرام", "انستا", "instagram"},
+                  {"com.snapchat.android", "سناب", "سناب شات", "snapchat"},
+                  {"com.zhiliaoapp.musically", "تيك توك", "tiktok"},
+                  {"com.google.android.youtube", "يوتيوب", "youtube"},
+                  {"com.whatsapp", "واتساب", "واتس اب", "whatsapp"},
+                  {"com.facebook.katana", "فيسبوك", "facebook"}};
+              private static final String[] SEARCH = {"حوسلي على", "حوس لي على", "حوس على", "حوسلي", "حوس", "قلبلي على", "قلب على", "ابحث عن", "ابحثلي على", "search", "cherche"},
+                  CALL = {"جبدلي نيميرو تاع", "جبدلي نمرو تاع", "ابحثلي نيميرو تاع", "نيميرو تاع", "عيط ل", "عيط", "اتصل ب", "اتصل", "كلم", "call", "appelle"},
+                  MSG = {"راسل", "ابعث ل", "message"};
+              private static final String[] WAKE = {"كيوي", "كي وي", "كيوى", "كويوي", "كيوو", "kiwi", "qiwi"};
+              private final Handler handler = new Handler();
+              private final Runnable listen = this::listen, unmute = () -> mute(false);
+              private SpeechRecognizer recognizer;
+              private AudioManager audio;
+              private long armed;
+              private boolean muted;
+
+              @Override public IBinder onBind(Intent i) { return null; }
+
+              @Override public void onCreate() {
+                  super.onCreate();
+                  audio = getSystemService(AudioManager.class);
+                  getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("k", "Kiwi", NotificationManager.IMPORTANCE_LOW));
+                  PendingIntent stop = PendingIntent.getService(this, 0, new Intent(this, AmineService.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
+                  Notification n = new Notification.Builder(this, "k").setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                      .setContentTitle("Kiwi").addAction(new Notification.Action.Builder(null, "■", stop).build()).build();
+                  if (Build.VERSION.SDK_INT >= 30) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
+                  else startForeground(1, n);
+                  ComponentName google = new ComponentName("com.google.android.googlequicksearchbox", "com.google.android.voicesearch.serviceapi.GoogleRecognitionService");
+                  try { getPackageManager().getServiceInfo(google, 0); recognizer = SpeechRecognizer.createSpeechRecognizer(this, google); }
+                  catch (Exception e) { recognizer = SpeechRecognizer.createSpeechRecognizer(this); }
+                  recognizer.setRecognitionListener(this);
+                  listen();
+              }
+              private void note(String text) {
+                  getSharedPreferences("k", 0).edit().putString("heard", text).apply();
+                  PendingIntent stop = PendingIntent.getService(this, 0, new Intent(this, AmineService.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
+                  getSystemService(NotificationManager.class).notify(1, new Notification.Builder(this, "k")
+                      .setSmallIcon(android.R.drawable.ic_btn_speak_now).setContentTitle("Kiwi").setContentText("سمعت: " + text).setOnlyAlertOnce(true)
+                      .addAction(new Notification.Action.Builder(null, "■", stop).build()).build());
+              }
+              @Override public int onStartCommand(Intent i, int f, int id) {
+                  if (i != null && "stop".equals(i.getAction())) stopSelf();
+                  if (i == null) return START_NOT_STICKY;
+                  ArrayList<String> heard = i.getStringArrayListExtra("heard");
+                  if (heard != null) {
+                      List<String> commands = new ArrayList<>();
+                      for (String option : heard) {
+                          String t = clean(option);
+                          for (String w : WAKE) if (t.startsWith(w)) { t = t.substring(w.length()).trim(); break; }
+                          commands.add(t);
+                      }
+                      handle(commands);
+                  }
+                  String key = i.getStringExtra("key"), type = i.getStringExtra("type"), value = i.getStringExtra("value");
+                  if ("find".equals(key)) {
+                      if (type.equals("photo")) lastPhoto(); else contacts(type, Collections.singletonList(clean(value)), value);
+                  }
+                  if ("choose".equals(key)) {
+                      if (type.equals("yt")) youtube(value);
+                      else if (type.equals("call")) go(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + Uri.encode(value))));
+                      else {
+                          String n = value.replaceAll("[^0-9+]", "");
+                          if (n.startsWith("0") && !n.startsWith("00") && "dz".equals(getSystemService(android.telephony.TelephonyManager.class).getSimCountryIso())) n = "213" + n.substring(1);
+                          link("https://wa.me/" + n.replaceAll("^00|[^0-9]", ""), "com.whatsapp");
+                      }
+                  }
+                  return START_NOT_STICKY;
+              }
+              @Override public void onDestroy() {
+                  handler.removeCallbacksAndMessages(null);
+                  if (recognizer != null) recognizer.destroy();
+                  recognizer = null;
+                  mute(false);
+                  super.onDestroy();
+              }
+              // يكتم تنبيه الميكروفون للحظة، ولا يلمس الصوت إن كان هناك تشغيل
+              private void mute(boolean on) {
+                  if (on == muted || (on && audio.isMusicActive())) return;
+                  for (int s : new int[]{AudioManager.STREAM_MUSIC, AudioManager.STREAM_SYSTEM, AudioManager.STREAM_NOTIFICATION})
+                      try { audio.adjustStreamVolume(s, on ? AudioManager.ADJUST_MUTE : AudioManager.ADJUST_UNMUTE, 0); } catch (SecurityException e) {}
+                  muted = on;
+              }
+              private void quiet() { handler.removeCallbacks(unmute); mute(true); handler.postDelayed(unmute, 900); }
+              private void listen() {
+                  if (recognizer == null) return;
+                  String l = getSharedPreferences("k", 0).getString("lang", "ar");
+                  quiet();
+                  recognizer.cancel();
+                  recognizer.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                      .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                      .putExtra(RecognizerIntent.EXTRA_LANGUAGE, l.equals("fr") ? "fr-FR" : l.equals("en") ? "en-US" : "ar-DZ")
+                      .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5));
+              }
+              private void again(int wait) { handler.removeCallbacks(listen); handler.postDelayed(listen, wait); }
+
+              private static String clean(String s) {
+                  return s.toLowerCase().replaceAll("[أإآ]", "ا").replace('ة', 'ه').replaceAll("[\\u064B-\\u0652،,.؟!]", "").trim();
+              }
+              private static boolean has(String c, String... words) {
+                  for (String w : words) if (c.contains(clean(w))) return true;
+                  return false;
+              }
+              private static String after(String c, String... keys) {
+                  for (String k : keys) { int i = c.indexOf(clean(k) + " "); if (i >= 0) return c.substring(i + clean(k).length()).trim(); }
+                  return null;
+              }
+              private boolean go(Intent i) {
+                  try { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true; } catch (Exception e) { return false; }
+              }
+              private boolean link(String url, String app) { return go(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(app)); }
+              private void show(String text) { Toast.makeText(this, text, Toast.LENGTH_LONG).show(); }
+              private boolean youtube(String q) { return link("https://www.youtube.com/results?search_query=" + Uri.encode(q), "com.google.android.youtube"); }
+              private boolean pick(String type, String heard, org.json.JSONArray list) {
+                  try { getSharedPreferences("k", 0).edit().putString("pick", new org.json.JSONObject().put("type", type).put("heard", heard).put("list", list).toString()).commit(); }
+                  catch (org.json.JSONException e) { return false; }
+                  return go(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP));
+              }
+              // هيكل الحروف الساكنة، حتى يطابق "أحمد" اسم Ahmed
+              private static String skeleton(String s) {
+                  String ar = "بتثجحخدذرزسشصضطظعغفقكلمنه";
+                  String[] latin = "b,t,t,j,h,kh,d,d,r,z,s,ch,s,d,t,d,,g,f,k,k,l,m,n,h".split(",");
+                  StringBuilder out = new StringBuilder();
+                  for (char ch : s.toCharArray()) { int i = ar.indexOf(ch); out.append(i >= 0 ? latin[i] : String.valueOf(ch)); }
+                  return out.toString().replaceAll("[aeiouyéèاويىءئؤ ]", "").replace('q', 'k').replaceAll("(.)\\1+", "$1");
+              }
+              private static double like(String a, String b) {
+                  if (a.isEmpty() || b.isEmpty()) return 0;
+                  if (a.equals(b)) return 1;
+                  double best = 1 - (double) distance(a, b) / Math.max(a.length(), b.length());
+                  String x = skeleton(a);
+                  if (x.length() > 1 && x.equals(skeleton(b))) best = Math.max(best, 0.85);
+                  for (String part : b.split(" ")) {
+                      if (part.equals(a)) best = Math.max(best, 0.92);
+                      if (x.length() > 1 && x.equals(skeleton(part))) best = Math.max(best, 0.75);
+                  }
+                  return best;
+              }
+              private boolean contacts(String type, List<String> names, String heard) {
+                  List<Object[]> found = new ArrayList<>();
+                  Set<String> seen = new HashSet<>();
+                  if (checkSelfPermission("android.permission.READ_CONTACTS") == 0)
+                      try (Cursor c = getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI, new String[]{"display_name", "data1"}, null, null, null)) {
+                          while (c != null && c.moveToNext()) {
+                              String name = c.getString(0), phone = c.getString(1);
+                              if (name == null || phone == null || !seen.add(name + phone.replaceAll("\\D", ""))) continue;
+                              double score = 0;
+                              for (String q : names) {
+                                  score = Math.max(score, like(q, clean(name)));
+                                  if (q.startsWith("ل") || q.startsWith("ب")) score = Math.max(score, like(q.substring(1), clean(name)));
+                              }
+                              if (score >= 0.45) found.add(new Object[]{score, name, phone});
+                          }
+                      }
+                  found.sort((p, q) -> Double.compare((Double) q[0], (Double) p[0]));
+                  org.json.JSONArray list = new org.json.JSONArray();
+                  for (Object[] f : found.subList(0, Math.min(5, found.size()))) {
+                      double score = (Double) f[0];
+                      try { list.put(new org.json.JSONObject().put("name", f[1]).put("number", f[2]).put("value", f[2]).put("sure", score >= 0.9 ? "أكيد" : score >= 0.7 ? "ممكن" : "غير متأكد")); }
+                      catch (org.json.JSONException e) {}
+                  }
+                  return pick(type, heard, list);
+              }
+              private boolean lastPhoto() {
+                  Uri all = MediaStore.Images.Media.EXTERNAL_CONTENT_URI;
+                  try (Cursor c = getContentResolver().query(all, new String[]{"_id"}, null, null, "date_added DESC")) {
+                      if (c != null && c.moveToFirst())
+                          return go(new Intent(Intent.ACTION_VIEW).setDataAndType(ContentUris.withAppendedId(all, c.getLong(0)), "image/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+                  } catch (SecurityException e) {}
+                  show("اسمح بالوصول إلى الصور من إعدادات Kiwi");
+                  return false;
+              }
+              private boolean save(String key, String text) {
+                  SharedPreferences p = getSharedPreferences("k", 0);
+                  p.edit().putString(key, text + "\n" + p.getString(key, "")).apply();
+                  return true;
+              }
+              private void handle(List<String> commands) {
+                  if (commands.isEmpty()) return;
+                  note(commands.get(0));
+                  for (String c : commands) {
+                      for (String[] group : new String[][]{CALL, MSG}) {
+                          if (after(c, group) == null) continue;
+                          List<String> names = new ArrayList<>();
+                          for (String o : commands) { String n = after(o, group); if (n != null) names.add(n); }
+                          contacts(group == CALL ? "call" : "msg", names, c);
+                          return;
+                      }
+                      if (after(c, SEARCH) != null) {
+                          Set<String> queries = new LinkedHashSet<>();
+                          for (String o : commands) { String q = after(o, SEARCH); if (q != null) queries.add(q); }
+                          org.json.JSONArray list = new org.json.JSONArray();
+                          for (String q : queries)
+                              try { list.put(new org.json.JSONObject().put("name", q).put("value", q).put("sure", list.length() == 0 ? "أكيد" : list.length() == 1 ? "ممكن" : "غير متأكد")); }
+                              catch (org.json.JSONException e) {}
+                          pick("yt", c, list);
+                          return;
+                      }
+                      if (run(c)) return;
+                  }
+              }
+              private boolean run(String c) {
+                  for (String line : getSharedPreferences("k", 0).getString("words", "").split("\n")) {
+                      String[] p = line.split("=");
+                      if (p.length == 2 && clean(p[0]).equals(c)) c = clean(p[1]);
+                  }
+                  String x;
+                  String insta = "com.instagram.android", tube = "com.google.android.youtube";
+                  if ((x = after(c, "زيد مهمه", "مهمه جديده", "زيد في المهام")) != null) return save("tasks", x);
+                  if ((x = after(c, "سجل ملاحظه", "اكتب ملاحظه", "ملاحظه")) != null) return save("notes", x);
+                  if ((x = after(c, "خذني الى", "الطريق الى", "ديني ل", "navigate to")) != null) return link("google.navigation:q=" + Uri.encode(x), "com.google.android.apps.maps");
+                  if (has(c, "اخر صوره", "اخر تصويره", "last photo")) return lastPhoto();
+                  if (has(c, "صورني", "الكاميرا", "camera")) return go(new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA));
+                  if (has(c, "روح ل بحث", "روح للبحث", "دخل للبحث", "روح البحث")) return link("https://www.instagram.com/explore/", insta);
+                  if (has(c, "ريلز", "reels", "فيديوهات", "مقاطع")) return link("instagram://reels_home", insta) || link("https://www.instagram.com/reels/", insta);
+                  if (has(c, "محادث", "رسائل", "مساجات", "دردشه", "messages")) return link("https://www.instagram.com/direct/inbox/", insta);
+                  if (has(c, "قصه", "قصتي", "ستوري", "story")) return link("instagram://story-camera", insta);
+                  if (has(c, "شورتس", "shorts")) return link("https://www.youtube.com/shorts", tube);
+                  if (has(c, "واي فاي", "wifi")) return go(new Intent(Settings.ACTION_WIFI_SETTINGS));
+                  if (has(c, "بلوتوث", "bluetooth")) return go(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS));
+                  if (has(c, "فلاش", "الضو", "الضوء", "torch", "lampe")) {
+                      try {
+                          android.hardware.camera2.CameraManager m = getSystemService(android.hardware.camera2.CameraManager.class);
+                          m.setTorchMode(m.getCameraIdList()[0], !has(c, "اطف", "طفي", "off", "eteins"));
+                          return true;
+                      } catch (Exception e) { return false; }
+                  }
+                  if (has(c, "ارفع الصوت", "علي الصوت", "اخفض الصوت", "نقص الصوت")) {
+                      mute(false);
+                      audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, has(c, "ارفع", "علي") ? AudioManager.ADJUST_RAISE : AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI);
+                      return true;
+                  }
+                  if (has(c, "بطاري", "battery", "batterie")) { show(getSystemService(BatteryManager.class).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) + "%"); return true; }
+                  if (has(c, "ذكرني")) {
+                      String d = c.replaceAll("\\D", "");
+                      int min = d.length() > 0 && d.length() < 4 ? Integer.parseInt(d) : 15;
+                      return go(new Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, min * 60).putExtra(AlarmClock.EXTRA_SKIP_UI, true));
+                  }
+                  if (has(c, "الساعه", "الوقت")) { show(new java.text.SimpleDateFormat("HH:mm", Locale.US).format(new Date())); return true; }
+                  // فتح أي تطبيق: الأقرب اسما
+                  x = c.replaceFirst("^(افتحلي|افتح|فتح|ادخل الى|ادخل ل|ادخل|دخلني ل|دخل ل|دخل|روح ل|روح|وريني|شغل|حللي|حلي|حل|open|ouvre) ", "");
+                  x = bare(x);
+              PackageManager pm = getPackageManager();
+                  String best = null;
+                  int score = 3;
+                  for (String[] a : APPS)
+                      for (int i = 1; i < a.length; i++) {
+                          int d = distance(x, bare(clean(a[i])));
+                          if (d < score && d * 4 <= x.length() && pm.getLaunchIntentForPackage(a[0]) != null) { score = d; best = a[0]; }
+                      }
+                  for (ResolveInfo r : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) {
+                      int d = distance(x, bare(clean(r.loadLabel(pm).toString())));
+                      if (d < score && d * 4 <= x.length()) { score = d; best = r.activityInfo.packageName; }
+                  }
+                  return best != null && go(pm.getLaunchIntentForPackage(best));
+              }
+              // يحذف "ال" التعريف من كل كلمة
+          private static String bare(String s) {
+              return s.replaceAll("(^| )ال(?=\\S{2,})", "$1");
+          }
+          private static int distance(String a, String b) {
+                  int[] d = new int[b.length() + 1];
+                  for (int j = 0; j <= b.length(); j++) d[j] = j;
+                  for (int i = 1; i <= a.length(); i++) {
+                      int prev = d[0];
+                      d[0] = i;
+                      for (int j = 1; j <= b.length(); j++) {
+                          int keep = d[j];
+                          d[j] = Math.min(Math.min(d[j] + 1, d[j - 1] + 1), prev + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1));
+                          prev = keep;
+                      }
+                  }
+                  return d[b.length()];
+              }
+              @Override public void onResults(Bundle b) {
+                  ArrayList<String> heard = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                  boolean woke = false;
+                  List<String> commands = new ArrayList<>();
+                  if (heard != null) for (String option : heard) {
+                      String t = clean(option), cmd = System.currentTimeMillis() < armed ? t : null;
+                      for (String w : WAKE) {
+                          int i = t.indexOf(w);
+                          if (i >= 0 && i <= 4) { cmd = t.substring(i + w.length()).trim(); break; }
+                      }
+                      if (cmd == null) continue;
+                      if (cmd.isEmpty()) woke = true; else commands.add(cmd);
+                  }
+                  if (!commands.isEmpty()) { armed = 0; handle(commands); }
+                  else if (woke) { armed = System.currentTimeMillis() + 9000; note("كيوي... قول"); }
+                  again(100);
+              }
+              @Override public void onError(int e) { quiet(); again(e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? 100 : 700); }
+              @Override public void onEndOfSpeech() { quiet(); }
+              @Override public void onReadyForSpeech(Bundle b) {}
+              @Override public void onBeginningOfSpeech() {}
+              @Override public void onRmsChanged(float v) {}
+              @Override public void onBufferReceived(byte[] b) {}
+              @Override public void onPartialResults(Bundle b) {}
+              @Override public void onEvent(int t, Bundle b) {}
+          }
+          EOF
+      - run: gradle assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kiwi-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
